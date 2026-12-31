@@ -1,0 +1,7 @@
+Shanghai Gas for Home Assistant
+Protocol reference: xudingjun3131/sgcc_shgas_veolia, scripts/data_fetcher.py,
+_get_shrq_data (Apache License 2.0, see LICENSE).
+https://github.com/xudingjun3131/sgcc_shgas_veolia
+Independent PC client and manual authentication flow. No upstream executable code included.
+Shared HA patterns adapted from KentGu/ha-shanghai-water (Apache License 2.0).
+https://github.com/KentGu/ha-shanghai-water

@@ -1,0 +1,108 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "上海燃气官网登录",
+        "description": "仅限本人已绑定的账户。继续将获取官网验证码。请在可信网络或 HTTPS 下操作。HA 保存会话令牌和账户标识，不保存密码。"
+      },
+      "login": {
+        "title": "手动输入官网验证码",
+        "description": "请填写图片中的验证码。图片不可见或已过期时请关闭并重新添加。\n\n{image}",
+        "data": {
+          "mobile": "上海燃气登录手机号",
+          "password": "官网密码",
+          "answer": "图片验证码"
+        }
+      },
+      "account": {
+        "description": "请选择本人已绑定的燃气账户，核对营业所及尾号。提交将查询账单。",
+        "data": {
+          "choice": "已绑定账户"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "登录失败或授权失效，请核对登录信息后重试。",
+      "invalid_response": "官网返回异常，无法验证账单。",
+      "cannot_connect": "服务连接失败或限流，请稍后再试。",
+      "invalid_input": "请核对手机号、密码及验证码。",
+      "no_bills": "未查到有效账单。",
+      "unbound": "未找到匹配的已绑定账户。"
+    },
+    "abort": {
+      "wrong_account": "原账户不在本次登录的绑定列表中。",
+      "already_configured": "账户已添加。",
+      "reauth_successful": "已重新授权。"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "hours": "刷新间隔（24 至 168 小时）"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "usage": {
+        "name": "本期用气量"
+      },
+      "annual": {
+        "name": "年度用气量"
+      },
+      "meter": {
+        "name": "本次抄表读数"
+      },
+      "previous": {
+        "name": "上次抄表读数"
+      },
+      "amount": {
+        "name": "账单金额"
+      },
+      "price": {
+        "name": "单价"
+      },
+      "tier1_usage": {
+        "name": "第一阶梯用量"
+      },
+      "tier1_amount": {
+        "name": "第一阶梯金额"
+      },
+      "tier2_usage": {
+        "name": "第二阶梯用量"
+      },
+      "tier2_amount": {
+        "name": "第二阶梯金额"
+      },
+      "tier3_usage": {
+        "name": "第三阶梯用量"
+      },
+      "tier3_amount": {
+        "name": "第三阶梯金额"
+      },
+      "read_date": {
+        "name": "抄表日"
+      },
+      "next_date": {
+        "name": "下次抄表日"
+      },
+      "issued": {
+        "name": "出账日"
+      },
+      "due": {
+        "name": "缴费截止日"
+      },
+      "period": {
+        "name": "账期"
+      },
+      "status": {
+        "name": "缴费状态"
+      },
+      "synced": {
+        "name": "最近同步时间"
+      }
+    }
+  }
+}

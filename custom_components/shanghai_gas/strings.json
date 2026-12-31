@@ -1,0 +1,108 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Shanghai Gas login",
+        "description": "Continue to request a captcha. Use HTTPS or a trusted network. Only use your bound accounts. HA stores a session token and account ID, never the password."
+      },
+      "login": {
+        "title": "Enter the official verification code",
+        "description": "If the image is missing or expired, close and restart setup.\n\n{image}",
+        "data": {
+          "mobile": "Mobile number",
+          "password": "Password",
+          "answer": "Verification code"
+        }
+      },
+      "account": {
+        "description": "Verify the branch and masked ID before fetching bills.",
+        "data": {
+          "choice": "Bound account"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Login failed or session expired.",
+      "invalid_response": "Unexpected service response.",
+      "cannot_connect": "Connection failed or rate limited.",
+      "invalid_input": "Check all fields.",
+      "no_bills": "No bills returned.",
+      "unbound": "No matching bound account."
+    },
+    "abort": {
+      "wrong_account": "Original account is not bound.",
+      "already_configured": "Account already configured.",
+      "reauth_successful": "Reauthenticated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "hours": "Refresh interval (24–168 hours)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "usage": {
+        "name": "Period usage"
+      },
+      "annual": {
+        "name": "Annual usage"
+      },
+      "meter": {
+        "name": "Current reading"
+      },
+      "previous": {
+        "name": "Previous reading"
+      },
+      "amount": {
+        "name": "Bill amount"
+      },
+      "price": {
+        "name": "Unit price"
+      },
+      "tier1_usage": {
+        "name": "Tier 1 usage"
+      },
+      "tier1_amount": {
+        "name": "Tier 1 amount"
+      },
+      "tier2_usage": {
+        "name": "Tier 2 usage"
+      },
+      "tier2_amount": {
+        "name": "Tier 2 amount"
+      },
+      "tier3_usage": {
+        "name": "Tier 3 usage"
+      },
+      "tier3_amount": {
+        "name": "Tier 3 amount"
+      },
+      "read_date": {
+        "name": "Reading date"
+      },
+      "next_date": {
+        "name": "Next reading"
+      },
+      "issued": {
+        "name": "Bill date"
+      },
+      "due": {
+        "name": "Payment deadline"
+      },
+      "period": {
+        "name": "Billing period"
+      },
+      "status": {
+        "name": "Payment status"
+      },
+      "synced": {
+        "name": "Last sync"
+      }
+    }
+  }
+}

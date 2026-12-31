@@ -1,0 +1,13 @@
+{
+  "domain": "shanghai_gas",
+  "name": "Shanghai Gas (上海燃气)",
+  "codeowners": [
+    "@KentGu"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/KentGu/ha-shanghai-gas",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "requirements": [],
+  "version": "0.1.0"
+}
