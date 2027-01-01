@@ -36,8 +36,8 @@ async def hass(tmp_path):
         base64Image="iVBORw0KGgo=",
         token="synthetic-session",
         accountList=[
-            dict(accountId="EXAMPLE-PD", companyCode="PD"),
-            dict(accountId="EXAMPLE-DZ", companyCode="DZ"),
+            dict(accountId="EXAMPLE-PD", customerId="SYNTH-PD", companyCode="PD"),
+            dict(accountId="EXAMPLE-DZ", customerId="SYNTH-DZ", companyCode="DZ"),
         ],
         bills=ROWS,
     )
@@ -150,7 +150,9 @@ async def test_safe_account_failure(hass):
         imgid="test",
         base64Image="iVBORw0KGgo=",
         token="synthetic-session",
-        accountList=[dict(accountId="EXAMPLE-PD", companyCode="PD")],
+        accountList=[
+            dict(accountId="EXAMPLE-PD", customerId="SYNTH-PD", companyCode="PD")
+        ],
         bills=[dict(ROWS[1], price="secret-value")],
     )
     with patch.object(config_flow, "async_get_clientsession", return_value=mock):

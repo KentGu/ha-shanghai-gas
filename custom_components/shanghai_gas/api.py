@@ -170,11 +170,17 @@ def parse(rows):
 def bindings(rows):
     if not isinstance(rows, list):
         raise BillError
-    result = []
+    result = {}
     for item in rows:
         if not isinstance(item, dict):
             raise BillError
-        account = item.get("accountId")
+        customer = item.get("customerId")
+        if type(customer) not in (int, str) or not re.fullmatch(
+            r"[A-Za-z0-9_-]{1,48}", str(customer)
+        ):
+            raise Unbound
+        # Keep the binding key stable for existing HA entries.
+        account = item.get("accountId", customer)
         company = item.get("companyCode")
         if type(account) not in (int, str) or not re.fullmatch(
             r"[A-Za-z0-9_-]{1,48}", str(account)
@@ -185,8 +191,8 @@ def bindings(rows):
         ):
             raise BillError
         pair = (str(account), company)
-        if pair not in result:
-            result.append(pair)
+        if result.setdefault(pair, customer) != customer:
+            raise Unbound
     if not result:
         raise Unbound
     return result
@@ -194,6 +200,7 @@ def bindings(rows):
 
 class Client:
     def __init__(self, session, account=None, company=None, token=None):
+        self.customers = {}
         self.session = session
         self.account = account
         self.company = company
@@ -287,6 +294,7 @@ class Client:
 
     async def login(self, mobile, password, ident, answer):
         self.token = None
+        self.customers = {}
         obj = await self.request(
             LOGIN,
             mobile=mobile,
@@ -302,17 +310,26 @@ class Client:
         if not isinstance(token, str) or not re.fullmatch(r"[!-~]{1,8192}", token):
             raise Unauthorized
         self.token = token
-        rows = obj.get("accountList")
-        if rows is None:
-            rows = (await self.request(ACCOUNTS)).get("accountList")
-        return bindings(rows)
+        await self.refresh_bindings()
+        return list(self.customers)
+
+    async def refresh_bindings(self):
+        self.customers = {}
+        self.customers = bindings((await self.request(ACCOUNTS)).get("accountList"))
 
     async def fetch(self):
+        # Re-read the official binding list on setup and every scheduled refresh.
+        if not self.customers:
+            await self.refresh_bindings()
+        customer = self.customers.get((self.account, self.company))
+        self.customers = {}
+        if customer is None:
+            raise Unbound
         for attempt in range(2):
             try:
                 obj = await self.request(
                     BILLS,
-                    customerId=self.account,
+                    customerId=customer,
                     companyCode=self.company,
                     origin="PC",
                 )
@@ -322,7 +339,7 @@ class Client:
                 if isinstance(rows, list):
                     for row in rows:
                         if isinstance(row, dict) and (
-                            str(row.get("customerId", self.account)) != self.account
+                            str(row.get("customerId", customer)) != str(customer)
                             or row.get("companyCode", self.company) != self.company
                         ):
                             raise Unbound

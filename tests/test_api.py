@@ -106,7 +106,7 @@ async def test_fail(monkeypatch, status, err, count):
     monkeypatch.setattr(api.asyncio, "sleep", AsyncMock())
     mock = session(status)
     with pytest.raises(err):
-        await api.Client(mock, "fake", "PD", "fixture").fetch()
+        await bound_client(mock).fetch()
     assert mock.request.call_count == count
     assert not mock.request.call_args.kwargs["allow_redirects"]
 
@@ -114,7 +114,7 @@ async def test_fail(monkeypatch, status, err, count):
 async def test_mismatch():
     mock = session(resultCode="0000", bills=[dict(ROWS[0], companyCode="DZ")])
     with pytest.raises(api.Unbound):
-        await api.Client(mock, "fixture", "PD", "test").fetch()
+        await bound_client(mock).fetch()
 
 
 @pytest.mark.parametrize(
@@ -131,12 +131,12 @@ async def test_login():
     mock = session(
         resultCode="0000",
         token="fixture",
-        accountList=[dict(accountId="example", companyCode="PD")],
+        accountList=[dict(accountId="example", customerId="A", companyCode="PD")],
     )
     c = api.Client(mock)
     assert await c.login("fake", "sample", "fixture", "code") == [("example", "PD")]
-    assert "sample" not in str(mock.request.call_args)
-    assert "token" not in mock.request.call_args.kwargs["headers"]
+    assert "sample" not in str(mock.request.call_args_list)
+    assert "token" not in mock.request.call_args_list[0].kwargs["headers"]
 
 
 async def test_no_login_retry():
@@ -152,7 +152,9 @@ async def test_fallback():
         session(resultCode="0000", token="fixture").request.return_value,
         session(
             resultCode="0000",
-            accountList=[dict(accountId="fictitious", companyCode="PD")],
+            accountList=[
+                dict(accountId="fictitious", customerId="B", companyCode="PD")
+            ],
         ).request.return_value,
     ]
     client = api.Client(mock)
@@ -233,7 +235,7 @@ async def test_other_identity_even_on_insurance(field):
     row = dict(billingType="保险费", **{field: "OTHER"})
     mock = session(resultCode="0000", bills=[*ROWS, row])
     with pytest.raises(api.Unbound):
-        await api.Client(mock, "fake", "PD", "fixture").fetch()
+        await bound_client(mock).fetch()
 
 
 @pytest.mark.parametrize(
@@ -249,7 +251,83 @@ async def test_other_identity_even_on_insurance(field):
 async def test_service_reasons(status, payload, reason):
     mock = session(status, **payload)
     with pytest.raises(api.BillError) as err:
-        await api.Client(mock, "fake", "PD", "fixture").fetch()
+        await bound_client(mock).fetch()
     assert err.value.detail == reason
     assert mock.request.call_args.kwargs["json"]["origin"] == "PC"
     assert mock.request.call_count == 1
+
+
+async def test_pc_contract_uses_bound_customer_not_account():
+    mock = session()
+    mock.request.side_effect = [
+        session(
+            resultCode="0000",
+            token="fixture",
+            accountList=[dict(accountId="STALE", companyCode="PD")],
+        ).request.return_value,
+        session(
+            resultCode="0000",
+            accountList=[
+                dict(accountId="LINK", customerId="CUSTOMER", companyCode="PD")
+            ],
+        ).request.return_value,
+        session(
+            resultCode="0000",
+            bills=[dict(ROWS[0], customerId="CUSTOMER", companyCode="PD")],
+        ).request.return_value,
+    ]
+    client = api.Client(mock)
+    pairs = await client.login("fake", "sample", "fixture", "test")
+    assert pairs == [("LINK", "PD")]
+    client.account, client.company = pairs[0]
+    await client.fetch()
+    assert [c.args[1] for c in mock.request.call_args_list] == [
+        api.BASE + p for p in (api.LOGIN, api.ACCOUNTS, api.BILLS)
+    ]
+    body = mock.request.call_args.kwargs["json"]
+    assert body["customerId"] == "CUSTOMER" and body["companyCode"] == "PD"
+    assert "LINK" not in str(body)
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [dict(accountId="LINK", companyCode="PD")],
+        [dict(accountId="LINK", customerId=v, companyCode="PD") for v in ("A", "B")],
+        [dict(accountId="OTHER", customerId="CUSTOMER", companyCode="PD")],
+        [dict(accountId="LINK", customerId="CUSTOMER", companyCode="DZ")],
+    ],
+)
+async def test_refresh_requires_unique_binding(rows):
+    mock = session(resultCode="0000", accountList=rows, bills=ROWS)
+    with pytest.raises(api.BillError):
+        await api.Client(mock, "LINK", "PD", "fixture").fetch()
+    assert (
+        mock.request.call_count == 1
+        and mock.request.call_args.args[1] == api.BASE + api.ACCOUNTS
+    )
+
+
+def bound_client(mock):
+    client = api.Client(mock, "fake", "PD", "fixture")
+    client.customers = {("fake", "PD"): "FAKE-CUSTOMER"}
+    return client
+
+
+async def test_customer_only_preserves_leading_zeroes():
+    assert api.bindings([dict(customerId="000A", companyCode="PD")]) == {
+        ("000A", "PD"): "000A"
+    }
+
+
+async def test_legacy_refresh_uses_customer():
+    mock = session(
+        resultCode="0000",
+        accountList=[dict(accountId="LINK", customerId="CUST", companyCode="PD")],
+        bills=ROWS,
+    )
+    client = api.Client(mock, "LINK", "PD", "fixture")
+    for _ in range(2):
+        assert await client.fetch() == api.parse(ROWS)
+        assert mock.request.call_args.kwargs["json"]["customerId"] == "CUST"
+    assert mock.request.call_count == 4
