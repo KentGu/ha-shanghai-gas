@@ -93,9 +93,8 @@ async def test_lifecycle(hass):
     await hass.async_block_till_done()
     assert second.data["company"] == "DZ"
     sensors = hass.states.async_all("sensor")
-    assert len(sensors) == 38 and all(
-        "state_class" not in s.attributes for s in sensors
-    )
+    assert len(sensors) == 40
+    assert sum(s.attributes.get("state_class") == "total" for s in sensors) == 2
     assert all("EXAMPLE" not in str(s) for s in sensors)
     assert any(s.attributes.get("unit_of_measurement") == "m³" for s in sensors)
     assert any(s.attributes.get("unit_of_measurement") == "CNY" for s in sensors)
@@ -104,7 +103,7 @@ async def test_lifecycle(hass):
     c = entry.runtime_data
     with patch.object(api.Client, "fetch", side_effect=api.Temporary):
         await c.async_refresh()
-    assert sum(s.state == "unavailable" for s in hass.states.async_all("sensor")) == 19
+    assert sum(s.state == "unavailable" for s in hass.states.async_all("sensor")) == 20
     await c.async_refresh()
     assert all(s.state != "unavailable" for s in hass.states.async_all("sensor"))
     opt = hass.config_entries.options
@@ -162,3 +161,50 @@ async def test_safe_account_failure(hass):
     assert result["errors"] == {"base": "invalid_response"}
     assert "secret-value" not in str(result) and "synthetic-session" not in str(result)
     assert not hass.config_entries.async_entries(DOMAIN)
+
+
+async def test_energy_setup_and_reload(hass):
+    from .test_energy import A, B, C
+
+    def data(*rows):
+        return tuple(
+            dict(
+                annual=None,
+                amount=None,
+                price=None,
+                tier1_usage=None,
+                tier1_amount=None,
+                tier2_usage=None,
+                tier2_amount=None,
+                tier3_usage=None,
+                tier3_amount=None,
+                next_date=None,
+                issued=None,
+                due=None,
+                status=None,
+                **row,
+            )
+            for row in rows
+        )
+
+    with patch.object(api.Client, "fetch", return_value=data(B, A)):
+        entry = (await submit(hass))["result"]
+        await hass.async_block_till_done()
+        (meter,) = [
+            s
+            for s in hass.states.async_all("sensor")
+            if s.attributes.get("state_class") == "total"
+        ]
+        assert float(meter.state) == 50 and meter.attributes["device_class"] == "gas"
+        assert (
+            meter.attributes["unit_of_measurement"] == "m³"
+            and "last_reset" not in meter.attributes
+        )
+    with patch.object(api.Client, "fetch", return_value=data(C, B, A)):
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert float(hass.states.get(meter.entity_id).state) == 53.5
+    with patch.object(api.Client, "fetch", return_value=data(B, A)):
+        await entry.runtime_data.async_refresh()
+        assert hass.states.get(meter.entity_id).state == "unknown"
+    assert await hass.config_entries.async_unload(entry.entry_id)
