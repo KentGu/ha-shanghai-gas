@@ -15,7 +15,7 @@
         }
       },
       "account": {
-        "description": "Verify the branch and masked ID before fetching bills.",
+        "description": "Verify the branch and masked ID before fetching bills.\n\n{detail}",
         "data": {
           "choice": "Bound account"
         }
@@ -23,7 +23,7 @@
     },
     "error": {
       "invalid_auth": "Login failed or session expired.",
-      "invalid_response": "Unexpected service response.",
+      "invalid_response": "Response validation failed. Share only the diagnostic code if shown.",
       "cannot_connect": "Connection failed or rate limited.",
       "invalid_input": "Check all fields.",
       "no_bills": "No bills returned.",

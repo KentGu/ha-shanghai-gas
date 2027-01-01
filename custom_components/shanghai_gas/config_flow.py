@@ -89,6 +89,7 @@ class GasFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_account(self, user_input=None):
         errors = {}
+        detail = ""
         if user_input:
             pair = self.pairs.get(user_input["choice"])
             if pair is None:
@@ -111,6 +112,7 @@ class GasFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         errors={"base": "invalid_auth"},
                     )
                 errors["base"] = exc.reason
+                detail = exc.detail
             else:
                 data = dict(account=account, company=company, token=self.client.token)
                 if self.reauth:
@@ -126,6 +128,7 @@ class GasFlow(config_entries.ConfigFlow, domain=DOMAIN):
         }
         return self.async_show_form(
             step_id="account",
+            description_placeholders={"detail": detail},
             data_schema=vol.Schema({vol.Required("choice"): vol.In(names)}),
             errors=errors,
         )

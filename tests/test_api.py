@@ -191,3 +191,65 @@ def test_language():
         data = json.loads((root / name).read_text(encoding="utf-8"))
         assert data["entity"]["sensor"].keys() == FIELDS.keys()
         assert "{image}" in data["config"]["step"]["login"]["description"]
+
+
+def test_insurance_is_not_gas():
+    fee = dict(billYM="202701", billingType="保险费", money="55.12")
+    assert api.parse([fee, *ROWS]) == api.parse(ROWS)
+    assert api.parse([*ROWS, fee]) == api.parse(ROWS)
+    with pytest.raises(api.NoBills):
+        api.parse([fee])
+
+
+def test_unknown_extra_fields_and_credit():
+    new, old = api.parse([dict(ROWS[1], money="-1.20", unknown="secret"), ROWS[0]])
+    assert new["amount"] == Decimal("-1.20") and old["amount"] is None
+    assert "secret" not in str(new)
+
+
+@pytest.mark.parametrize(
+    ("rows", "detail"),
+    [
+        (None, "bills.null"),
+        ({}, "bills.object"),
+        (["private"], "row.text"),
+        ([dict(ROWS[1], billYM="2027年01月")], "billYM.localized"),
+        ([dict(ROWS[1], consumption="-1")], "negative.consumption"),
+        ([dict(ROWS[1], firstMoney="--")], "firstMoney.placeholder"),
+        ([dict(ROWS[1], currentReading="1,123")], "currentReading.separated"),
+        ([dict(ROWS[1], money="secret")], "money.text"),
+        ([dict(billYM="202701")], "missing.core"),
+        ([*ROWS, dict(ROWS[1], money=1, billingType="正常")], "conflict.money"),
+    ],
+)
+def test_safe_reason(rows, detail):
+    with pytest.raises(api.BillError) as exc:
+        api.parse(rows)
+    assert exc.value.detail == detail
+
+
+@pytest.mark.parametrize("field", ["companyCode", "customerId"])
+async def test_other_identity_even_on_insurance(field):
+    row = dict(billingType="保险费", **{field: "OTHER"})
+    mock = session(resultCode="0000", bills=[*ROWS, row])
+    with pytest.raises(api.Unbound):
+        await api.Client(mock, "fake", "PD", "fixture").fetch()
+
+
+@pytest.mark.parametrize(
+    ("status", "payload", "reason"),
+    [
+        (400, {}, "http.400"),
+        (302, {}, "http.redirect"),
+        (200, {}, "resultCode.missing"),
+        (200, dict(resultCode="private", resultMsg="unknown"), "resultCode.rejected"),
+        (200, dict(resultCode="0000"), "bills.missing"),
+    ],
+)
+async def test_service_reasons(status, payload, reason):
+    mock = session(status, **payload)
+    with pytest.raises(api.BillError) as err:
+        await api.Client(mock, "fake", "PD", "fixture").fetch()
+    assert err.value.detail == reason
+    assert mock.request.call_args.kwargs["json"]["origin"] == "PC"
+    assert mock.request.call_count == 1

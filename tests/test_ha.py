@@ -142,3 +142,21 @@ async def test_login_failure(hass):
         assert login.await_count == 1
     assert not hass.config_entries.async_entries(DOMAIN)
     assert (await flow.async_configure(fid, {}))["step_id"] == "login"
+
+
+async def test_safe_account_failure(hass):
+    mock = session(
+        resultCode="0000",
+        imgid="test",
+        base64Image="iVBORw0KGgo=",
+        token="synthetic-session",
+        accountList=[dict(accountId="EXAMPLE-PD", companyCode="PD")],
+        bills=[dict(ROWS[1], price="secret-value")],
+    )
+    with patch.object(config_flow, "async_get_clientsession", return_value=mock):
+        result = await submit(hass)
+    assert result["step_id"] == "account"
+    assert result["description_placeholders"] == {"detail": "price.text"}
+    assert result["errors"] == {"base": "invalid_response"}
+    assert "secret-value" not in str(result) and "synthetic-session" not in str(result)
+    assert not hass.config_entries.async_entries(DOMAIN)

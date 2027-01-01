@@ -23,6 +23,34 @@ BILLS = "accountingService/queryBills"
 class BillError(Exception):
     reason = "invalid_response"
 
+    def __init__(self, detail=""):
+        # Only constants, protocol field names and coarse shapes go to the UI.
+        super().__init__()
+        self.detail = detail
+
+
+def shape(value):
+    if isinstance(value, str):
+        text = value.strip()
+        if text in ("-", "--", "—", "/", "null", "N/A"):
+            return "placeholder"
+        if re.fullmatch(r"[0-9]{4}年[0-9]{1,2}月", text):
+            return "localized"
+        if re.fullmatch(r"[0-9]{4}[-/]?[0-9]{2}[-/]?[0-9]{2}", text):
+            return "date"
+        if re.fullmatch(r"[-+0-9,. ]+", text):
+            return "separated" if "," in text else "numeric_text"
+        return "text" if text else "empty"
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, dict):
+        return "object"
+    if isinstance(value, list):
+        return "array"
+    return "number"
+
 
 class Unauthorized(BillError):
     reason = "invalid_auth"
@@ -88,27 +116,36 @@ DATES = {
 
 def parse(rows):
     if not isinstance(rows, list):
-        raise BillError
+        raise BillError("bills." + shape(rows))
     if not rows:
         raise NoBills
     bills = {}
     for row in rows:
         if not isinstance(row, dict):
-            raise BillError
+            raise BillError("row." + shape(row))
+        # Explicit ancillary fee, never a metered bill. Identity was checked first.
+        if row.get("billingType") == "保险费":
+            continue
         m = re.fullmatch(
             r"(20[0-9]{2})[-/]?(0?[1-9]|1[0-2])", str(row.get("billYM", "")).strip()
         )
         if not m:
-            raise BillError
+            raise BillError(
+                "billYM." + (shape(row["billYM"]) if "billYM" in row else "missing")
+            )
         period = f"{m[1]}-{int(m[2]):02d}"
-        bill = {k: number(row.get(v)) for k, v in NUMBERS.items()}
+        bill = {}
+        for key, field in NUMBERS.items():
+            value = row.get(field)
+            try:
+                parsed = number(value)
+            except BillError:
+                raise BillError(field + "." + shape(value)) from None
+            if parsed is not None and parsed < 0 and not key.endswith("amount"):
+                raise BillError("negative." + field)
+            bill[key] = parsed
         if all(bill[k] is None for k in ("amount", "usage", "meter")):
-            raise BillError
-        if any(
-            v is not None and v < 0 and not k.endswith("amount")
-            for k, v in bill.items()
-        ):
-            raise BillError
+            raise BillError("missing.core")
         bill.update({k: day(row.get(v)) for k, v in DATES.items()})
         status = row.get("paymentStatus")
         bill.update(
@@ -118,8 +155,15 @@ def parse(rows):
             in ("已缴费", "未缴费", "已缴", "未缴", "已支付", "未支付", "部分缴费")
             else None,
         )
-        if bills.setdefault(period, bill) != bill:
-            raise BillError
+        prior = bills.setdefault(period, bill)
+        if prior != bill:
+            fields = {**NUMBERS, **DATES, "status": "paymentStatus"}
+            changed = [
+                field for key, field in fields.items() if prior[key] != bill[key]
+            ]
+            raise BillError("conflict." + "+".join(changed))
+    if not bills:
+        raise NoBills
     return tuple(bills[p] for p in sorted(bills, reverse=True))
 
 
@@ -182,19 +226,25 @@ class Client:
                 if resp.status >= 500:
                     raise Temporary
                 if resp.status != 200:
-                    raise BillError
+                    raise BillError(
+                        "http.redirect"
+                        if 300 <= resp.status < 400
+                        else f"http.{resp.status}"
+                    )
                 raw = bytearray()
                 async for chunk in resp.content.iter_chunked(16384):
                     if len(raw) + len(chunk) > 1024 * 1024:
-                        raise BillError
+                        raise BillError("body.too_large")
                     raw.extend(chunk)
                 obj = json.loads(raw, parse_float=Decimal)
         except TimeoutError, aiohttp.ClientError:
             raise Temporary from None
         except ValueError, RecursionError:
-            raise BillError from None
+            raise BillError(
+                "body.html" if raw.lstrip().startswith(b"<") else "body.invalid_json"
+            ) from None
         if not isinstance(obj, dict):
-            raise BillError
+            raise BillError("response." + shape(obj))
         if obj.get("resultCode") != "0000":
             if (
                 path == LOGIN
@@ -202,7 +252,11 @@ class Client:
                 or obj.get("resultMsg") in ("登录已过期", "请重新登录", "登录已失效")
             ):
                 raise Unauthorized
-            raise BillError
+            if "resultCode" not in obj:
+                raise BillError("resultCode.missing")
+            if not isinstance(obj["resultCode"], str):
+                raise BillError("resultCode." + shape(obj["resultCode"]))
+            raise BillError("resultCode.rejected")
         return obj
 
     async def captcha(self):
@@ -262,7 +316,9 @@ class Client:
                     companyCode=self.company,
                     origin="PC",
                 )
-                rows = obj.get("bills")
+                if "bills" not in obj:
+                    raise BillError("bills.missing")
+                rows = obj["bills"]
                 if isinstance(rows, list):
                     for row in rows:
                         if isinstance(row, dict) and (

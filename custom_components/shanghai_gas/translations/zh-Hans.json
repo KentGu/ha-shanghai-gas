@@ -15,7 +15,7 @@
         }
       },
       "account": {
-        "description": "请选择本人已绑定的燃气账户，核对营业所及尾号。提交将查询账单。",
+        "description": "请选择本人已绑定的燃气账户，核对营业所及尾号。提交将查询账单。\n\n{detail}",
         "data": {
           "choice": "已绑定账户"
         }
@@ -23,7 +23,7 @@
     },
     "error": {
       "invalid_auth": "登录失败或授权失效，请核对登录信息后重试。",
-      "invalid_response": "官网返回异常，无法验证账单。",
+      "invalid_response": "返回内容未通过校验。如有诊断码，请只反馈该码。",
       "cannot_connect": "服务连接失败或限流，请稍后再试。",
       "invalid_input": "请核对手机号、密码及验证码。",
       "no_bills": "未查到有效账单。",
